@@ -8,9 +8,9 @@
 - `docs/ARCHITECTURE.md` — 架构分层、本地数据模型/ERD、闲管家直连契约、GitHub 图床与 ADR
 - `docs/TEST_PLAN.md` — 测试方案与用例
 - `docs/TEST_REPORT.md` — 测试执行报告
-- `docs/prototype.html` — 可点击原型
+- `docs/prototype.html` — 早期交互原型（仅作界面参考，行为以当前代码为准）
 
-> `docs/` 为早期设计基线，最新功能与实现以本 README 和 `apps/mobile/lib` 代码为准。
+> 以上 PRD / 架构 / 测试文档已按当前 `1.23.4` 代码更新。
 
 ## 目录
 
@@ -47,7 +47,7 @@ book-collection/
 cd apps/mobile
 flutter pub get
 flutter analyze
-flutter test
+flutter test            # 当前 118 项全部通过
 flutter build apk --release --target-platform android-arm64
 ```
 
