@@ -1,7 +1,7 @@
 # 书集 App PRD（当前实现版）
 
 > 更新日期：2026-12-21
-> 对应代码版本：`pubspec.yaml` → `1.23.4+44`
+> 对应代码版本：`pubspec.yaml` → `1.23.5+45`
 > 说明：本 PRD 已按当前代码重写；历史文档中“仅本地规则处理”“只保存待发布/自动下架”“无后台续跑”等旧描述均已废弃。
 
 ## 1. 项目背景
@@ -190,7 +190,7 @@ AI 套装信息与描述：
 - 每套发布流程：
   1. 校验 ISBN 已确认、描述通过 `DescriptionPolicy.validate`；
   2. 过滤疑似 ISBN 图，取前最多 9 张商品图；
-  3. 逐张上传 GitHub Contents API：`PUT /repos/{repo}/contents/tasks/{ms}-{safeName}.jpg`（base64 JPEG，分支可配置，默认 `main`）；
+  3. 逐张上传 GitHub Contents API：`PUT /repos/{repo}/contents/tasks/{ms}-{safeName}.jpg`（base64 JPEG，分支可配置，默认 `main`）；上传失败（超时/连接中断/429/5xx）自动重试最多 4 次（递增延迟），重试遇到 422 文件已存在时自动复用已上传文件；
   4. 上传后构造多个 CDN 镜像候选 URL（`jsd.onmicrosoft.cn`、`fastly.jsdelivr.net`、`gcore.jsdelivr.net`、`jsdelivr.b-cdn.net`、`cdn.jsdelivr.net`、`cdn.jsdmirror.com`），逐个 GET 探测并重试，确认返回 2xx 且不是 HTML/JSON（即图片）后使用该 URL；本批次记住可用镜像，后续图片优先使用；
   5. 调用 `product/create` 创建商品（字段见架构文档），随后调用 `product/publish` 上架；
   6. 轮询 `product/detail`：默认每 800ms 一次、最多 75 次（约 60 秒），遇到短暂网络/接口错误继续重试，直到 `product_status == 22`（销售中）；
@@ -250,7 +250,7 @@ AI 套装信息与描述：
 3. 描述包含系列名、册数、出版社、作者介绍、适龄及固定物流段；不出现“全套”“本套包含”或单独标题行。
 4. 通过闲管家正式发布到闲鱼：图片先确认公网可访问，发布后 `product_status=22`；成功后清理 GitHub 本次图片；失败项可重试。
 5. 确认页不显示描述长文；图库页手动编辑/保存整套/移除图片同一行；手动修改后保存并自动更新任务。
-6. `flutter analyze` 无问题，`flutter test` 全量通过（当前 118 项）。
+6. `flutter analyze` 无问题，`flutter test` 全量通过（当前 120 项）。
 
 ## 10. 版本变更摘要
 
@@ -262,6 +262,7 @@ AI 套装信息与描述：
 | 1.23.0–1.23.1 | AI 套装信息与描述（结合图片 + ISBN + OCR + 已知信息，校正标题/作者/出版社/适龄）；AI 按套装图数册数 |
 | 1.23.2–1.23.3 | GitHub 图先预热确认公网可用；解决 jsDelivr 主域国内 Connection reset，多 CDN 镜像自动探测 |
 | 1.23.4 | 发品描述不拼标题；清理描述开头单独标题行与重复“系列”；AI 提示词禁止描述前另起标题 |
+| 1.23.5 | GitHub 图片上传增加网络中断/超时/5xx 自动重试及 422 已存在文件复用，修复发品中途上传连接中断导致单套失败 |
 
 ## 11. 待决/后续优化
 

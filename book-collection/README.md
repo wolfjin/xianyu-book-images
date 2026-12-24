@@ -10,7 +10,7 @@
 - `docs/TEST_REPORT.md` — 测试执行报告
 - `docs/prototype.html` — 早期交互原型（仅作界面参考，行为以当前代码为准）
 
-> 以上 PRD / 架构 / 测试文档已按当前 `1.23.4` 代码更新。
+> 以上 PRD / 架构 / 测试文档已按当前 `1.23.5` 代码更新。
 
 ## 目录
 
@@ -47,11 +47,11 @@ book-collection/
 cd apps/mobile
 flutter pub get
 flutter analyze
-flutter test            # 当前 118 项全部通过
+flutter test            # 当前 120 项全部通过
 flutter build apk --release --target-platform android-arm64
 ```
 
-当前版本：`1.23.4`（`pubspec.yaml`）。
+当前版本：`1.23.5`（`pubspec.yaml`）。
 
 ## 已知限制
 

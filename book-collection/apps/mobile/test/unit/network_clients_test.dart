@@ -399,6 +399,59 @@ void main() {
       expect(body['message'], isNotEmpty);
     });
 
+    test('上传遇到网络中断会自动重试并成功', () async {
+      var puts = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'PUT') {
+          puts += 1;
+          if (puts < 3) throw http.ClientException('Software caused connection abort');
+          return _jsonResponse({
+            'content': {'path': 'tasks/x.jpg', 'sha': 'blob-sha'},
+            'commit': {'sha': 'abc123'},
+          }, 201);
+        }
+        return _jsonResponse({}, 200);
+      });
+      final host = GitHubImageHost(
+        token: 'ghp_test',
+        repo: 'wolfjin/xianyu-book-images',
+        client: client,
+        uploadRetryDelay: Duration.zero,
+        now: () => DateTime.fromMillisecondsSinceEpoch(1700000000000),
+      );
+      final url = await host.upload(bytes: Uint8List.fromList([1, 2, 3]), filename: 'piece.jpg');
+      expect(puts, 3);
+      expect(url, startsWith('https://cdn.jsdelivr.net/gh/wolfjin/xianyu-book-images@abc123/tasks/'));
+    });
+
+    test('上传重试遇到文件已存在（422）时复用已上传文件', () async {
+      var puts = 0;
+      var gets = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'PUT') {
+          puts += 1;
+          return _jsonResponse({'message': '"sha" wasn\'t supplied.'}, 422);
+        }
+        if (request.method == 'GET') {
+          gets += 1;
+          return _jsonResponse({'sha': 'blob-sha'}, 200);
+        }
+        return _jsonResponse({}, 200);
+      });
+      final host = GitHubImageHost(
+        token: 'ghp_test',
+        repo: 'wolfjin/xianyu-book-images',
+        branch: 'main',
+        client: client,
+        uploadRetryDelay: Duration.zero,
+        now: () => DateTime.fromMillisecondsSinceEpoch(1700000000000),
+      );
+      final url = await host.upload(bytes: Uint8List.fromList([1, 2, 3]), filename: 'piece.jpg');
+      expect(puts, 1);
+      expect(gets, 1);
+      expect(url, startsWith('https://cdn.jsdelivr.net/gh/wolfjin/xianyu-book-images@main/tasks/'));
+    });
+
     test('deleteByUrl deletes uploaded file with cached blob sha', () async {
       final requests = <http.Request>[];
       final client = MockClient((request) async {

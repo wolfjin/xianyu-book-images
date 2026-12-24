@@ -1,7 +1,7 @@
 # 书集 App 架构设计与 ERD 文档（当前实现版）
 
-> 更新日期：2026-12-21
-> 对应代码版本：`1.23.4+44`
+> 更新日期：2026-12-24
+> 对应代码版本：`1.23.5+45`
 > 说明：当前系统为**纯客户端 Flutter App + 可选云端 AI + GitHub 图床 + 闲管家开放平台**，无自建服务端。本文档按当前代码（`apps/mobile/lib`）重写，替代早期 v2.0 设计文档中的过时流程/字段说明。
 
 ## 1. 架构总览
@@ -423,6 +423,7 @@ erDiagram
 ### 6.2 GitHub 图床与多 CDN 镜像
 
 - 上传：`PUT https://api.github.com/repos/{repo}/contents/tasks/{name}`，Headers：`Authorization: Bearer <token>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`；Body：`{message, content: base64(jpg), branch}`；文件名 `{millisecondsSinceEpoch}-{safeBase}.jpg`（safeBase 仅保留 `[A-Za-z0-9_-]`，空则 `image`）。
+- 上传重试：超时、`ClientException`/SocketException 连接中断、HTTP 429/5xx 自动重试，默认最多 4 次（延迟 800ms×重试次数递增）；非重试 4xx 直接报错；若重试返回 422（上一次 PUT 已成功但响应丢失导致文件已存在），通过 GET contents 校验并复用该文件（URL 使用分支 ref），同时缓存 blob sha 供后续清理。
 - 上传响应：`commit.sha` 作为不可变 ref，`content.sha` 缓存用于后续删除；主 URL 形式 `https://cdn.jsdelivr.net/gh/{repo}@{sha}/{path}`。
 - **CDN 候选探测**（`GitHubImageHost.waitUntilAvailable`）：
   - 将 URL 中 `/gh/...` 后缀重组到 6 个镜像：
@@ -490,7 +491,7 @@ erDiagram
 ## 9. 测试与验证
 
 - 测试代码：`apps/mobile/test/`（unit：`domain_test.dart`、`image_processor_test.dart`、`network_clients_test.dart`；widget：`app_flow_test.dart`；helpers：`test_app.dart`）。
-- 当前验证结果：`flutter analyze` 无问题，`flutter test` 共 118 项全部通过；详见 `docs/TEST_REPORT.md`。
+- 当前验证结果：`flutter analyze` 无问题，`flutter test` 共 120 项全部通过；详见 `docs/TEST_REPORT.md`。
 - 真实接口验证（开发环境）：使用 `deepseek-flash` 对 31 张样本图验证旋转校验、裁剪、5 套分组、5 套册数（4/8/9/6/3）与套装信息/描述，均通过；详见测试报告。
 
 ## 10. 关键架构决策（ADR）

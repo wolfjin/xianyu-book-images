@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'api_exception.dart';
@@ -27,6 +28,8 @@ class GitHubImageHost implements ImageHosting, ImageHostConnectionTester {
     this.waitRetryDelay = const Duration(milliseconds: 800),
     this.waitMaxAttempts = 12,
     this.waitTimeout = const Duration(seconds: 15),
+    this.uploadMaxAttempts = 4,
+    this.uploadRetryDelay = const Duration(milliseconds: 800),
   })  : _client = client ?? http.Client(),
         _now = now ?? DateTime.now;
 
@@ -38,6 +41,8 @@ class GitHubImageHost implements ImageHosting, ImageHostConnectionTester {
   final Duration waitRetryDelay;
   final int waitMaxAttempts;
   final Duration waitTimeout;
+  final int uploadMaxAttempts;
+  final Duration uploadRetryDelay;
   final Map<String, _UploadedImageMeta> _uploaded = {};
 
   @override
@@ -47,50 +52,107 @@ class GitHubImageHost implements ImageHosting, ImageHostConnectionTester {
     if (tokenValue.isEmpty || !repoValue.contains('/')) {
       throw ApiException('未配置 GitHub 图床令牌或仓库（设置 → 图片图床）', code: 'NOT_CONFIGURED');
     }
+    final branchValue = branch.trim().isEmpty ? 'main' : branch.trim();
     final safeBase = filename
         .replaceAll(RegExp(r'\.[^.]+$'), '')
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final name = '${_now().millisecondsSinceEpoch}-${safeBase.isEmpty ? 'image' : safeBase}.jpg';
     final path = 'tasks/$name';
     final uri = Uri.parse('https://api.github.com/repos/$repoValue/contents/${Uri.encodeFull(path)}');
-    final response = await _client.put(
-      uri,
-      headers: {
+    final headers = {
+      'Authorization': 'Bearer $tokenValue',
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+    };
+    final body = jsonEncode({
+      'message': 'upload book image $name',
+      'content': base64Encode(bytes),
+      'branch': branchValue,
+    });
+    final attempts = uploadMaxAttempts < 1 ? 1 : uploadMaxAttempts;
+    Object? lastError;
+    for (var attempt = 0; attempt < attempts; attempt++) {
+      http.Response? response;
+      try {
+        response = await _client.put(uri, headers: headers, body: body).timeout(const Duration(seconds: 30));
+      } on TimeoutException {
+        lastError = ApiException('GitHub 图床上传超时（第 ${attempt + 1} 次）', code: 'TIMEOUT', statusCode: 408);
+      } on http.ClientException catch (e) {
+        lastError = ApiException('GitHub 图床上传网络中断（第 ${attempt + 1} 次）：${e.message}', code: 'NETWORK_ERROR');
+      } on SocketException catch (e) {
+        lastError = ApiException('GitHub 图床上传网络中断（第 ${attempt + 1} 次）：${e.message}', code: 'NETWORK_ERROR');
+      } catch (e) {
+        lastError = ApiException('GitHub 图床上传失败（第 ${attempt + 1} 次）：$e', code: 'NETWORK_ERROR');
+      }
+      if (response != null) {
+        Map<String, dynamic> parsed = {};
+        try {
+          final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+          if (decoded is Map<String, dynamic>) parsed = decoded;
+        } catch (_) {
+          parsed = {};
+        }
+        final status = response.statusCode;
+        if (status >= 200 && status < 300) {
+          final commit = parsed['commit'];
+          final sha = (commit is Map && commit['sha'] is String) ? commit['sha'] as String : null;
+          final ref = sha ?? branchValue;
+          final url = 'https://cdn.jsdelivr.net/gh/$repoValue@$ref/$path';
+          final content = parsed['content'];
+          final contentSha = (content is Map && content['sha'] is String) ? content['sha'] as String : null;
+          if (contentSha != null) {
+            _uploaded[url] = _UploadedImageMeta(path: path, sha: contentSha);
+          }
+          return url;
+        }
+        if (status == 422) {
+          // 上一次 PUT 实际已成功但响应中断时，重试会因文件已存在返回 422；复用已上传文件。
+          final existingUrl = await _reuseExistingFile(repoValue, path, branchValue, tokenValue);
+          if (existingUrl != null) return existingUrl;
+        }
+        final message = parsed['message']?.toString() ?? 'HTTP $status';
+        final error = ApiException(
+          'GitHub 图床上传失败：$message',
+          code: 'IMAGE_HOST_ERROR',
+          statusCode: status,
+        );
+        if (status == 429 || status >= 500) {
+          lastError = error;
+        } else {
+          throw error;
+        }
+      }
+      if (attempt < attempts - 1) {
+        await Future<void>.delayed(uploadRetryDelay * (attempt + 1));
+      }
+    }
+    if (lastError is ApiException) throw lastError;
+    throw lastError ?? ApiException('GitHub 图床上传失败', code: 'IMAGE_HOST_ERROR');
+  }
+
+  Future<String?> _reuseExistingFile(String repoValue, String path, String branchValue, String tokenValue) async {
+    try {
+      final getUri = Uri.parse(
+        'https://api.github.com/repos/$repoValue/contents/${Uri.encodeFull(path)}?ref=${Uri.encodeQueryComponent(branchValue)}',
+      );
+      final res = await _client.get(getUri, headers: {
         'Authorization': 'Bearer $tokenValue',
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'message': 'upload book image $name',
-        'content': base64Encode(bytes),
-        'branch': branch,
-      }),
-    ).timeout(const Duration(seconds: 30));
-    Map<String, dynamic> parsed = {};
-    try {
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is Map<String, dynamic>) parsed = decoded;
+      }).timeout(const Duration(seconds: 15));
+      if (res.statusCode < 200 || res.statusCode >= 300) return null;
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      if (decoded is! Map) return null;
+      final contentSha = decoded['sha'] is String ? decoded['sha'] as String : null;
+      final url = 'https://cdn.jsdelivr.net/gh/$repoValue@$branchValue/$path';
+      if (contentSha != null) {
+        _uploaded[url] = _UploadedImageMeta(path: path, sha: contentSha);
+      }
+      return url;
     } catch (_) {
-      parsed = {};
+      return null;
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ApiException(
-        'GitHub 图床上传失败：${parsed['message'] ?? 'HTTP ${response.statusCode}'}',
-        code: 'IMAGE_HOST_ERROR',
-        statusCode: response.statusCode,
-      );
-    }
-    final commit = parsed['commit'];
-    final sha = (commit is Map && commit['sha'] is String) ? commit['sha'] as String : null;
-    final ref = sha ?? branch;
-    final url = 'https://cdn.jsdelivr.net/gh/$repoValue@$ref/$path';
-    final content = parsed['content'];
-    final contentSha = (content is Map && content['sha'] is String) ? content['sha'] as String : null;
-    if (contentSha != null) {
-      _uploaded[url] = _UploadedImageMeta(path: path, sha: contentSha);
-    }
-    return url;
   }
 
   @override

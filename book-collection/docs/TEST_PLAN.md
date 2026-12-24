@@ -1,7 +1,7 @@
 # 书集 App 测试方案
 
-> 更新日期：2026-12-21
-> 适用版本：`1.23.4+44`
+> 更新日期：2026-12-24
+> 适用版本：`1.23.5+45`
 
 ## 1. 测试目标
 
@@ -71,7 +71,7 @@
 - 客户端签名请求、create/detail 解析、错误 code 抛 `ApiException`；
 - 缺失凭据报 `NOT_CONFIGURED`；
 - `product_id` 在 publish/detail/downShelf 中必须传数字类型；
-- GitHub 图床上传（base64、commit sha、jsDelivr URL）、删除（缓存 sha/URL 解析/404 处理）、连接测试；
+- GitHub 图床上传（base64、commit sha、jsDelivr URL）、上传网络中断自动重试成功、重试 422 文件已存在复用、删除（缓存 sha/URL 解析/404 处理）、连接测试；
 - 多 CDN 预热：
   - 首个镜像 404 时切换下一个可用镜像并返回该 URL；`waitMaxAttempts` 控制冷缓存重试；
   - 所有镜像 404 重试耗尽后抛 `IMAGE_HOST_ERROR`；
@@ -112,7 +112,7 @@
 ## 5. 通过标准
 
 - `flutter analyze` 无 error/warning；
-- `flutter test` 全部通过（当前 118 项）；
+- `flutter test` 全部通过（当前 120 项）；
 - 真机冒烟：处理、手动编辑、保存本地、发品到闲鱼、任务恢复/删除、后台保活均可完成；闲鱼/闲管家侧商品状态正确，无“上传图片失败”类错误；
 - 真实 AI 验证：31 张样本图旋转校验全部正立、裁剪无明显切书/留白、5 套分组正确、5 套册数 4/8/9/6/3 全部正确。
 
