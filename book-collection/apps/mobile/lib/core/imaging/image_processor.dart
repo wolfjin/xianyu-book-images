@@ -76,7 +76,7 @@ class DartImageProcessor implements ImageProcessor, ManualImageEditor, PlannedIm
   DartImageProcessor({
     this.marginRatio = 0.035,
     this.gamma = 1.03,
-    this.jpegQuality = 95,
+    this.jpegQuality = 98,
   });
 
   final double marginRatio;

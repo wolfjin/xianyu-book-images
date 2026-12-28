@@ -90,9 +90,19 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
   Widget _image(PhotoSource source) {
     final bytes = source.bytes;
     if (bytes != null && bytes.isNotEmpty) {
-      return Image.memory(bytes, fit: BoxFit.contain);
+      return Image.memory(
+        bytes,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        isAntiAlias: true,
+      );
     }
-    return Image.file(File(source.path!), fit: BoxFit.contain);
+    return Image.file(
+      File(source.path!),
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      isAntiAlias: true,
+    );
   }
 
   Widget _toggle(String label, bool active, VoidCallback onTap, Key key) {

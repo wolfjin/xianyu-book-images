@@ -819,6 +819,38 @@ void main() {
       expect(saved.map((p) => p.id).toList(), ['m2']);
     });
 
+    test('addPhotosToSet 从本地图片库添加图片、处理后追加并保存任务', () async {
+      final picker = FakePhotoPicker([
+        PhotoItem(id: 'm1', name: 'IMG_m1.jpg', path: '/tmp/m1.png', bytes: kTinyPng),
+      ]);
+      final processor = FakeImageProcessor();
+      final store = MemoryKeyValueStore();
+      final ctrl = await buildTestController(store: store, processor: processor, picker: picker);
+      await ctrl.openPicker();
+      await ctrl.processSelected();
+      final setId = ctrl.sets.single.id;
+      final callsBefore = processor.calls;
+      picker.photos = [
+        PhotoItem(id: 'new1', name: 'IMG_new1.jpg', path: '/tmp/new1.png', bytes: kTinyPng),
+        PhotoItem(id: 'new2', name: 'IMG_new2.jpg', path: '/tmp/new2.png', bytes: kTinyPng),
+      ];
+      final res = await ctrl.addPhotosToSet(setId);
+      expect(res.ok, isTrue);
+      expect(res.added, 2);
+      expect(processor.calls, callsBefore + 2);
+      expect(ctrl.sets.single.photos.map((p) => p.id).toList(), ['m1', 'new1', 'new2']);
+      expect(ctrl.sets.single.photos.last.processedBytes, isNotNull);
+      expect(ctrl.tasks.first.sets.single.photos.map((p) => p.id).toList(), contains('new2'));
+
+      picker.photos = [];
+      final canceled = await ctrl.addPhotosToSet(setId);
+      expect(canceled.ok, isTrue);
+      expect(canceled.added, 0);
+      final missing = await ctrl.addPhotosToSet('missing');
+      expect(missing.ok, isFalse);
+      expect(missing.error, contains('不存在'));
+    });
+
     test('editPhoto 传递旋转/裁剪/提亮参数并更新照片与任务', () async {
       final processor = FakeImageProcessor();
       final store = MemoryKeyValueStore();
@@ -1133,6 +1165,12 @@ void main() {
       expect(saver.filenames.length, 2);
       expect(saver.filenames[0], endsWith('_1.jpg'));
       expect(res.location, contains('Pictures/书集'));
+      final original = await ctrl.saveSetImagesToLocal(setId, original: true);
+      expect(original.ok, isTrue);
+      expect(original.saved, 2);
+      expect(saver.filenames.length, 4);
+      expect(saver.filenames[2], contains('原图_1.jpg'));
+      expect(saver.sizes.last, kTinyPng.length);
       final missing = await ctrl.saveSetImagesToLocal('missing');
       expect(missing.ok, isFalse);
       expect(missing.error, contains('不存在'));

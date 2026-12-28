@@ -261,29 +261,56 @@ void main() {
   testWidgets('图库可手动编辑单张图片并从套装移除', (tester) async {
     final processor = FakeImageProcessor();
     final saver = FakeImageSaver();
+    final picker = FakePhotoPicker([
+      PhotoItem(id: 'v1', name: 'IMG_v1.jpg', path: '/tmp/v1.png', bytes: kTinyPng),
+      PhotoItem(id: 'v2', name: 'IMG_v2.jpg', path: '/tmp/v2.png', bytes: kTinyPng),
+    ]);
     final controller = await buildTestController(
       processor: processor,
       imageSaver: saver,
-      picker: FakePhotoPicker([
-        PhotoItem(id: 'v1', name: 'IMG_v1.jpg', path: '/tmp/v1.png', bytes: kTinyPng),
-        PhotoItem(id: 'v2', name: 'IMG_v2.jpg', path: '/tmp/v2.png', bytes: kTinyPng),
-      ]),
+      picker: picker,
     );
     await _pumpApp(tester, controller);
     await _runToReview(tester);
 
     await tester.tap(find.byKey(const ValueKey('set-preview-set-1')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('gallery-add-btn')), findsOneWidget);
     expect(find.byKey(const Key('gallery-edit-btn')), findsOneWidget);
     expect(find.byKey(const Key('gallery-save-all-btn')), findsOneWidget);
     expect(find.byKey(const Key('gallery-remove-btn')), findsOneWidget);
-    final editY = tester.getCenter(find.byKey(const Key('gallery-edit-btn'))).dy;
-    expect(tester.getCenter(find.byKey(const Key('gallery-save-all-btn'))).dy, closeTo(editY, 0.5));
-    expect(tester.getCenter(find.byKey(const Key('gallery-remove-btn'))).dy, closeTo(editY, 0.5));
+    final addY = tester.getCenter(find.byKey(const Key('gallery-add-btn'))).dy;
+    expect(tester.getCenter(find.byKey(const Key('gallery-edit-btn'))).dy, closeTo(addY, 0.5));
+    expect(tester.getCenter(find.byKey(const Key('gallery-save-all-btn'))).dy, closeTo(addY, 0.5));
+    expect(tester.getCenter(find.byKey(const Key('gallery-remove-btn'))).dy, closeTo(addY, 0.5));
+
+    picker.photos = [
+      PhotoItem(id: 'v3', name: 'IMG_v3.jpg', path: '/tmp/v3.png', bytes: kTinyPng),
+    ];
+    await tester.tap(find.byKey(const Key('gallery-add-btn')));
+    await tester.pumpAndSettle();
+    expect(controller.sets.first.photos.length, 3);
+    expect(controller.sets.first.photos.last.id, 'v3');
+    expect(find.textContaining('已加入 1 张图片到套装'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const Key('gallery-save-all-btn')));
     await tester.pumpAndSettle();
-    expect(saver.filenames.length, 2);
-    expect(find.textContaining('已保存 2 张图片'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('save-processed-option')));
+    await tester.pumpAndSettle();
+    expect(saver.filenames.length, 3);
+    expect(find.textContaining('已保存 3 张处理后图片'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('gallery-save-all-btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-original-option')));
+    await tester.pumpAndSettle();
+    expect(saver.filenames.length, 6);
+    expect(saver.filenames.last, contains('原图_3'));
+    expect(find.textContaining('已保存 3 张原图'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
@@ -305,10 +332,16 @@ void main() {
     await tester.tap(find.byKey(const Key('photo-edit-save-btn')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('photo-edit-page')), findsNothing);
-    expect(controller.sets.first.photos.first.rotationDeg, 90);
+    expect(controller.sets.first.photos.last.rotationDeg, 90);
     expect(processor.lastEditCrop![2], lessThan(0.95));
 
     expect(find.byKey(const Key('gallery-remove-btn')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('gallery-remove-btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('gallery-remove-confirm-btn')));
+    await tester.pumpAndSettle();
+    expect(controller.sets.first.photos.length, 2);
+
     await tester.tap(find.byKey(const Key('gallery-remove-btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('gallery-remove-confirm-btn')));

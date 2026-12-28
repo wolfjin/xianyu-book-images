@@ -242,13 +242,21 @@ class BookCover extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (imageBytes != null)
-              Image.memory(imageBytes!, fit: BoxFit.cover, gaplessPlayback: true)
+              Image.memory(
+                imageBytes!,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.high,
+                isAntiAlias: true,
+              )
             else if (filePath != null)
               Image.file(
                 File(filePath!),
                 fit: BoxFit.cover,
-                cacheWidth: 360,
+                cacheWidth: 540,
                 gaplessPlayback: true,
+                filterQuality: FilterQuality.high,
+                isAntiAlias: true,
                 errorBuilder: (_, _, _) => DecoratedBox(decoration: BoxDecoration(gradient: g)),
               )
             else

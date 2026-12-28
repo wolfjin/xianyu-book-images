@@ -20,10 +20,12 @@ class PhotoGalleryPage extends StatefulWidget {
 }
 
 class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
-  late final PageController _pageController;
+  late PageController _pageController;
   late int _index;
+  int _pageEpoch = 0;
   bool _showAfter = true;
   bool _savingAll = false;
+  bool _adding = false;
 
   @override
   void initState() {
@@ -68,6 +70,7 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
             child: photos.isEmpty
                 ? const Center(child: Text('暂无图片', style: TextStyle(color: Colors.white70)))
                 : PageView.builder(
+                    key: ValueKey('gallery-pageview-$_pageEpoch'),
                     controller: _pageController,
                     itemCount: photos.length,
                     onPageChanged: (i) => setState(() => _index = i),
@@ -95,7 +98,8 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${current.name}${current.isIsbnPage ? ' · ISBN 图' : ''}',
+                          '${current.name}${current.isIsbnPage ? ' · ISBN 图' : ''}'
+                          '${current.width != null && current.height != null ? ' · ${current.width}×${current.height}' : ''}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white54, fontSize: 11),
@@ -132,6 +136,15 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
                     children: [
                       Expanded(
                         child: _actionButton(
+                          key: const Key('gallery-add-btn'),
+                          icon: _adding ? Icons.hourglass_top : Icons.add_photo_alternate_outlined,
+                          label: _adding ? '选择中…' : '添加图片',
+                          onTap: _adding ? null : () => _addPhotos(controller!),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _actionButton(
                           key: const Key('gallery-edit-btn'),
                           icon: Icons.tune,
                           label: '手动编辑',
@@ -147,16 +160,16 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
                           },
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: _actionButton(
                           key: const Key('gallery-save-all-btn'),
                           icon: _savingAll ? Icons.hourglass_top : Icons.download,
                           label: _savingAll ? '保存中…' : '保存整套',
-                          onTap: () => _saveAll(context, controller!),
+                          onTap: () => _saveAll(controller!),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: _actionButton(
                           key: const Key('gallery-remove-btn'),
@@ -181,25 +194,96 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
     final bytes = _showAfter ? (p.processedBytes ?? p.bytes) : p.bytes;
     final path = _showAfter ? (p.processedBytes != null ? null : (p.processedPath ?? p.path)) : p.path;
     if (bytes != null && bytes.isNotEmpty) {
-      return Image.memory(bytes, fit: BoxFit.contain);
+      return Image.memory(
+        bytes,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        isAntiAlias: true,
+      );
     }
     if (path != null && path.isNotEmpty) {
-      return Image.file(File(path), fit: BoxFit.contain, errorBuilder: (_, _, _) => const Text('图片不可用', style: TextStyle(color: Colors.white70)));
+      return Image.file(
+        File(path),
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        isAntiAlias: true,
+        errorBuilder: (_, _, _) => const Text('图片不可用', style: TextStyle(color: Colors.white70)),
+      );
     }
     return const Text('暂无图片', style: TextStyle(color: Colors.white70));
   }
 
-  Future<void> _saveAll(BuildContext context, AppController controller) async {
+  Future<void> _addPhotos(AppController controller) async {
+    if (_adding) return;
+    setState(() => _adding = true);
+    final res = await controller.addPhotosToSet(widget.setId!);
+    if (!mounted) return;
+    setState(() => _adding = false);
+    if (res.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error!)));
+      return;
+    }
+    if (res.added <= 0) return;
+    final setIndex = controller.sets.indexWhere((s) => s.id == widget.setId);
+    final total = setIndex >= 0 ? controller.sets[setIndex].photos.length : 0;
+    final firstNew = (total - res.added).clamp(0, total > 0 ? total - 1 : 0);
+    final oldController = _pageController;
+    setState(() {
+      _index = firstNew;
+      _pageEpoch += 1;
+      _pageController = PageController(initialPage: firstNew);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => oldController.dispose());
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已加入 ${res.added} 张图片到套装')),
+    );
+  }
+
+  Future<void> _saveAll(AppController controller) async {
     if (_savingAll) return;
+    final original = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: const Color(0xFF1C1C1E),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            const Text(
+              '保存整套图片',
+              style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            ListTile(
+              key: const Key('save-processed-option'),
+              leading: const Icon(Icons.photo_outlined, color: Colors.white),
+              title: const Text('保存处理后图片', style: TextStyle(color: Colors.white, fontSize: 14)),
+              subtitle: const Text('已旋转/裁剪/提亮，保持原始像素分辨率', style: TextStyle(color: Colors.white54, fontSize: 11.5)),
+              onTap: () => Navigator.of(ctx).pop(false),
+            ),
+            ListTile(
+              key: const Key('save-original-option'),
+              leading: const Icon(Icons.photo_library_outlined, color: Colors.white),
+              title: const Text('保存原图', style: TextStyle(color: Colors.white, fontSize: 14)),
+              subtitle: const Text('手机相册里的原始照片，不做旋转/裁剪/提亮、不重新压缩', style: TextStyle(color: Colors.white54, fontSize: 11.5)),
+              onTap: () => Navigator.of(ctx).pop(true),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (original == null || !mounted) return;
     setState(() => _savingAll = true);
-    final res = await controller.saveSetImagesToLocal(widget.setId!);
-    if (!context.mounted || !mounted) return;
+    final res = await controller.saveSetImagesToLocal(widget.setId!, original: original);
+    if (!mounted) return;
     setState(() => _savingAll = false);
+    final kind = original ? '原图' : '处理后图片';
     final String msg;
     if (res.ok) {
-      msg = '已保存 ${res.saved} 张图片到 ${res.location}';
+      msg = '已保存 ${res.saved} 张$kind到 ${res.location}';
     } else if (res.saved > 0) {
-      msg = '已保存 ${res.saved} 张，其余失败：${res.error}';
+      msg = '已保存 ${res.saved} 张$kind，其余失败：${res.error}';
     } else {
       msg = res.error ?? '保存失败';
     }
@@ -210,7 +294,7 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
     required Key key,
     required IconData icon,
     required String label,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     bool danger = false,
   }) {
     final color = danger ? Colors.redAccent : Colors.white;
@@ -221,7 +305,7 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
       onTap: onTap,
       child: Container(
         height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(12),
@@ -232,9 +316,9 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 4),
-              Text(label, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 3),
+              Text(label, style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600)),
             ],
           ),
         ),

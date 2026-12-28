@@ -98,6 +98,8 @@ class _PhotoEditPageState extends State<PhotoEditPage> {
             image: image,
             fit: BoxFit.contain,
             gaplessPlayback: true,
+            filterQuality: FilterQuality.high,
+            isAntiAlias: true,
             errorBuilder: (_, _, _) => const Center(
               child: Text('图片不可用', style: TextStyle(color: Colors.white70)),
             ),

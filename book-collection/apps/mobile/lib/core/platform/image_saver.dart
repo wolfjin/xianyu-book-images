@@ -19,10 +19,16 @@ class MethodChannelImageSaver implements ImageSaver {
 
   @override
   Future<String> saveImage({required Uint8List bytes, required String filename}) async {
+    final lower = filename.toLowerCase();
+    final mime = lower.endsWith('.png')
+        ? 'image/png'
+        : lower.endsWith('.webp')
+            ? 'image/webp'
+            : 'image/jpeg';
     final result = await _channel.invokeMethod<String>('saveImage', {
       'bytes': bytes,
       'name': filename,
-      'mime': 'image/jpeg',
+      'mime': mime,
     });
     return result ?? 'Pictures/书集';
   }
