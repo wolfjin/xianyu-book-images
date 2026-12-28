@@ -174,7 +174,7 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
                         child: _actionButton(
                           key: const Key('gallery-remove-btn'),
                           icon: Icons.delete_outline,
-                          label: '从套装移除',
+                          label: '移除图片',
                           danger: true,
                           onTap: () => _confirmRemove(context, controller!, current.id),
                         ),
@@ -241,49 +241,15 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
 
   Future<void> _saveAll(AppController controller) async {
     if (_savingAll) return;
-    final original = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: const Color(0xFF1C1C1E),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            const Text(
-              '保存整套图片',
-              style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            ListTile(
-              key: const Key('save-processed-option'),
-              leading: const Icon(Icons.photo_outlined, color: Colors.white),
-              title: const Text('保存处理后图片', style: TextStyle(color: Colors.white, fontSize: 14)),
-              subtitle: const Text('已旋转/裁剪/提亮，保持原始像素分辨率', style: TextStyle(color: Colors.white54, fontSize: 11.5)),
-              onTap: () => Navigator.of(ctx).pop(false),
-            ),
-            ListTile(
-              key: const Key('save-original-option'),
-              leading: const Icon(Icons.photo_library_outlined, color: Colors.white),
-              title: const Text('保存原图', style: TextStyle(color: Colors.white, fontSize: 14)),
-              subtitle: const Text('手机相册里的原始照片，不做旋转/裁剪/提亮、不重新压缩', style: TextStyle(color: Colors.white54, fontSize: 11.5)),
-              onTap: () => Navigator.of(ctx).pop(true),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (original == null || !mounted) return;
     setState(() => _savingAll = true);
-    final res = await controller.saveSetImagesToLocal(widget.setId!, original: original);
+    final res = await controller.saveSetImagesToLocal(widget.setId!);
     if (!mounted) return;
     setState(() => _savingAll = false);
-    final kind = original ? '原图' : '处理后图片';
     final String msg;
     if (res.ok) {
-      msg = '已保存 ${res.saved} 张$kind到 ${res.location}';
+      msg = '已保存 ${res.saved} 张处理后图片到 ${res.location}';
     } else if (res.saved > 0) {
-      msg = '已保存 ${res.saved} 张$kind，其余失败：${res.error}';
+      msg = '已保存 ${res.saved} 张，其余失败：${res.error}';
     } else {
       msg = res.error ?? '保存失败';
     }
@@ -330,7 +296,7 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('从套装移除'),
+        title: const Text('移除图片'),
         content: const Text('确定把这张图片从套装中移除吗？'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),

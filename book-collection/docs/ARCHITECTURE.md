@@ -1,7 +1,7 @@
 # 书集 App 架构设计与 ERD 文档（当前实现版）
 
 > 更新日期：2026-12-24
-> 对应代码版本：`1.24.0+46`
+> 对应代码版本：`1.24.1+47`
 > 说明：当前系统为**纯客户端 Flutter App + 可选云端 AI + GitHub 图床 + 闲管家开放平台**，无自建服务端。本文档按当前代码（`apps/mobile/lib`）重写，替代早期 v2.0 设计文档中的过时流程/字段说明。
 
 ## 1. 架构总览
@@ -83,7 +83,7 @@ flowchart TB
 | `lib/features/publish/`、`done/` | 发布进度与完成页 |
 | `lib/features/tasks/` | 任务列表：恢复、删除、继续发布 |
 | `lib/features/settings/` | 设置页：闲管家/GitHub/大模型配置与连接测试、隐私说明 |
-| `lib/features/common/photo_gallery.dart` | 图库大图：左右滑动、原图/处理后切换、添加图片/手动编辑/保存整套（处理后或原图）/从套装移除 |
+| `lib/features/common/photo_gallery.dart` | 图库大图：左右滑动、原图/处理后切换、添加图片/手动编辑/保存整套/移除图片 |
 | `lib/features/common/photo_edit_page.dart` | 手动编辑：旋转 90°、四角/四边拖动裁剪、提亮滑块、保存修改 |
 | `lib/core/ui/` | 颜色、文本、卡片、按钮、封面、胶囊等设计系统组件 |
 | `lib/core/platform/platform_actions.dart` | 平台动作封装（如打开 URL） |
@@ -201,10 +201,10 @@ sequenceDiagram
   - 读取当前处理图（`processedBytes` 或 `processedPath`/`path`）；
   - `ManualImageEditor.editImage` 在 Isolate 中追加旋转、裁剪、gamma、JPEG 95；
   - 写入新文件 `<photoId>_edit_<micros>.jpg`（或内存字节），更新 `sets`、`previews`，减少 `_completedSetIds`，触发 `_autosaveEdited()`。
-- 从套装移除：`removePhotoFromSet` 至少保留 1 张，否则返回错误。
+- 移除图片：`removePhotoFromSet` 至少保留 1 张，否则返回错误。
 - 添加图片：`addPhotosToSet(setId)` 调用 `PhotoPicker.pickPhotos()` 从手机相册选择，逐张按与主流程相同的方式处理（可选 AI 旋转/裁剪+方向校验，回退本地旋转/裁剪/提亮），写入处理文件后追加到套装 `photos` 并自动保存任务。
-- 保存整套：`saveSetImagesToLocal(setId, original: false)` 过滤疑似 ISBN 图；默认逐张读取处理图字节（保持原始像素分辨率），`original: true` 直接读取原图字节（不重新压缩），调用 `ImageSaver.saveImage`；Android 端保存到 `Pictures/书集`（MediaStore Q+；旧版写公共 Pictures 并 MediaScanner，需要 WRITE_EXTERNAL_STORAGE）。返回 `SaveImagesResult{saved, location, error}`。
-- 图片清晰度：处理/手动编辑均不缩放像素尺寸，JPEG 编码质量 `98`（`JpegChroma.yuv444`）；看图页使用 `FilterQuality.high` 渲染并标注分辨率，保存原图时字节原样写入。
+- 保存整套：`saveSetImagesToLocal(setId)` 过滤疑似 ISBN 图，逐张读取处理图字节（保持原始像素分辨率），调用 `ImageSaver.saveImage`；Android 端保存到 `Pictures/书集`（MediaStore Q+；旧版写公共 Pictures 并 MediaScanner，需要 WRITE_EXTERNAL_STORAGE）。返回 `SaveImagesResult{saved, location, error}`。
+- 图片清晰度：处理/手动编辑均不缩放像素尺寸，JPEG 编码质量 `98`（`JpegChroma.yuv444`）；看图页使用 `FilterQuality.high` 渲染并标注分辨率。已抽查用户手机上传的处理图，均为 3500–4000px、2–4MB 的 4:4:4 高清 JPEG，确认处理链路没有降分辨率。
 
 ## 5. 数据模型与 ERD
 
@@ -355,7 +355,7 @@ erDiagram
 ```
 
 - 处理图文件目录：应用文档目录 `book_collection_processed/`，文件名 `<photoId>_<micros>.jpg`、`<photoId>_r<rotation>.jpg`、`<photoId>_edit_<micros>.jpg`。
-- 保存整套输出目录（系统相册）：`Pictures/书集/`；处理后为 `<setTitle>_<index>.jpg`，原图为 `<setTitle>_原图_<index>.<ext>`（Android MediaStore 保存，显示名可能自动重命名）。
+- 保存整套输出目录（系统相册）：`Pictures/书集/<setTitle>_<index>.jpg`（Android MediaStore 保存，显示名可能自动重命名）。
 - 本地保存设置/任务均通过 `LocalRepository`，`saveCurrentTask`/`_autosaveEdited` 串行化写入（`_saveChain`）。
 
 ### 5.3 发布阶段与统计

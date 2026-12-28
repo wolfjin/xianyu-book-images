@@ -882,10 +882,8 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  /// 把某套套装里的图片保存到本地相册。
-  /// [original] 为 true 时直接保存手机相册里的原始照片字节（不旋转/裁剪/提亮、不重新压缩）；
-  /// 默认保存处理后的图片，保持处理时的原始像素分辨率。
-  Future<SaveImagesResult> saveSetImagesToLocal(String setId, {bool original = false}) async {
+  /// 把某套套装里已处理好的图片（保持原始像素分辨率）保存到本地相册。
+  Future<SaveImagesResult> saveSetImagesToLocal(String setId) async {
     final index = sets.indexWhere((s) => s.id == setId);
     if (index < 0) return const SaveImagesResult(saved: 0, error: '套装不存在');
     final set = sets[index];
@@ -899,41 +897,23 @@ class AppController extends ChangeNotifier {
     var location = '';
     for (var i = 0; i < targets.length; i++) {
       final photo = targets[i];
-      Uint8List? bytes;
-      String filename;
-      if (original) {
-        bytes = photo.bytes;
-        if (bytes == null || bytes.isEmpty) {
-          if (photo.path.isNotEmpty) {
-            try {
-              bytes = await File(photo.path).readAsBytes();
-            } catch (_) {
-              bytes = null;
-            }
+      Uint8List? bytes = photo.processedBytes;
+      if (bytes == null || bytes.isEmpty) {
+        final path = photo.processedPath ?? photo.path;
+        if (path.isNotEmpty) {
+          try {
+            bytes = await File(path).readAsBytes();
+          } catch (_) {
+            bytes = null;
           }
         }
-        final ext = _imageExtension(photo.name.isNotEmpty ? photo.name : photo.path);
-        filename = '${baseName}_原图_${i + 1}.$ext';
-      } else {
-        bytes = photo.processedBytes;
-        if (bytes == null || bytes.isEmpty) {
-          final path = photo.processedPath ?? photo.path;
-          if (path.isNotEmpty) {
-            try {
-              bytes = await File(path).readAsBytes();
-            } catch (_) {
-              bytes = null;
-            }
-          }
-        }
-        if (bytes == null || bytes.isEmpty) bytes = photo.bytes;
-        filename = '${baseName}_${i + 1}.jpg';
       }
+      if (bytes == null || bytes.isEmpty) bytes = photo.bytes;
       if (bytes == null || bytes.isEmpty) continue;
       try {
         location = await _imageSaver.saveImage(
           bytes: bytes,
-          filename: filename,
+          filename: '${baseName}_${i + 1}.jpg',
         );
         saved += 1;
       } catch (e) {
@@ -942,14 +922,6 @@ class AppController extends ChangeNotifier {
     }
     if (saved == 0) return const SaveImagesResult(saved: 0, error: '没有可保存的图片');
     return SaveImagesResult(saved: saved, location: location);
-  }
-
-  String _imageExtension(String nameOrPath) {
-    final dot = nameOrPath.lastIndexOf('.');
-    if (dot < 0 || dot == nameOrPath.length - 1) return 'jpg';
-    final ext = nameOrPath.substring(dot + 1).toLowerCase();
-    if (ext == 'jpeg' || ext == 'jpg' || ext == 'png' || ext == 'webp') return ext;
-    return 'jpg';
   }
 
   String _safeFilename(String name) {

@@ -295,22 +295,18 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('gallery-save-all-btn')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('save-processed-option')));
-    await tester.pumpAndSettle();
-    expect(saver.filenames.length, 3);
-    expect(find.textContaining('已保存 3 张处理后图片'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    expect(find.text('移除图片'), findsOneWidget);
+    expect(find.text('从套装移除'), findsNothing);
+    expect(tester.getSize(find.byKey(const Key('gallery-remove-btn'))), tester.getSize(find.byKey(const Key('gallery-add-btn'))));
+    double labelSize(String text) => tester.widget<Text>(find.text(text)).style!.fontSize!;
+    expect(labelSize('移除图片'), labelSize('添加图片'));
+    expect(labelSize('移除图片'), labelSize('手动编辑'));
+    expect(labelSize('移除图片'), labelSize('保存整套'));
 
     await tester.tap(find.byKey(const Key('gallery-save-all-btn')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('save-original-option')));
-    await tester.pumpAndSettle();
-    expect(saver.filenames.length, 6);
-    expect(saver.filenames.last, contains('原图_3'));
-    expect(find.textContaining('已保存 3 张原图'), findsOneWidget);
+    expect(saver.filenames.length, 3);
+    expect(find.textContaining('已保存 3 张处理后图片'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 

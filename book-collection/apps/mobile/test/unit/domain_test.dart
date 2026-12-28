@@ -1149,7 +1149,7 @@ void main() {
   });
 
   group('手动编辑与移除图片（补充）', () {
-    test('saveSetImagesToLocal 保存整套原图并可返回位置', () async {
+    test('saveSetImagesToLocal 保存整套处理后高清图并可返回位置', () async {
       final saver = FakeImageSaver();
       final photos = [
         PhotoItem(id: 's1', name: 'IMG_s1.jpg', path: '/tmp/s1.png', bytes: kTinyPng),
@@ -1165,12 +1165,6 @@ void main() {
       expect(saver.filenames.length, 2);
       expect(saver.filenames[0], endsWith('_1.jpg'));
       expect(res.location, contains('Pictures/书集'));
-      final original = await ctrl.saveSetImagesToLocal(setId, original: true);
-      expect(original.ok, isTrue);
-      expect(original.saved, 2);
-      expect(saver.filenames.length, 4);
-      expect(saver.filenames[2], contains('原图_1.jpg'));
-      expect(saver.sizes.last, kTinyPng.length);
       final missing = await ctrl.saveSetImagesToLocal('missing');
       expect(missing.ok, isFalse);
       expect(missing.error, contains('不存在'));
